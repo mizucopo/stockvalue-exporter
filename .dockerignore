@@ -1,12 +1,13 @@
 # Exclude every build input unless the project explicitly allows it.
 **
 !Dockerfile
-!Dockerfile.dev
-!.python-version
 !pyproject.toml
 !uv.lock
-!README.md
+!.python-version
 !src/
+!src/**
+!Dockerfile.dev
+!README.md
 src/**
 !src/*.py
 **/.git
