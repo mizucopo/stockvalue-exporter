@@ -9,12 +9,7 @@
       }
     ],
     "locks": [
-      {
-        "path": "uv.lock",
-        "format": "toml-lock",
-        "package": "stockvalue-exporter",
-        "optional": true
-      }
+      { "path": "uv.lock", "format": "toml-lock", "package": "stockvalue-exporter", "optional": true }
     ]
   },
   "publication": {

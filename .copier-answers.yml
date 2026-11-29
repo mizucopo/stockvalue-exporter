@@ -1,8 +1,13 @@
-_commit: a728f53
+_commit: 78416da
 _src_path: git@github.com:mizucopo/repo-template.git
 author_email: mizu.copo@gmail.com
 author_name: みず
 docker_build_context: .
+docker_build_context_rules:
+- '!Dockerfile.dev'
+- '!README.md'
+- src/**
+- '!src/*.py'
 docker_image_name: stockvalue-exporter
 docker_login_username: mizucopo
 docker_project_version_scheme: semver
@@ -10,11 +15,14 @@ docker_quality_platforms: []
 docker_quality_smoke_offline: false
 docker_quality_test_target: ''
 docker_registry: mizucopo
+docker_release_additional_smokes: []
+docker_release_classification_job: release-classification
 docker_release_platforms:
 - linux/amd64
 - linux/arm64
 docker_release_push_only: false
 docker_release_smoke_offline: false
+docker_release_smoke_script: ''
 docker_release_tag_prefix: v
 docker_release_unittest: false
 docker_smoke_command: ''
@@ -23,14 +31,28 @@ project_description: A Prometheus custom exporter for real-time stock price moni
     and metrics collection
 project_name: stockvalue-exporter
 project_version: 2.1.24
+python_application_editable: false
 python_include_legacy_stub_dependencies: true
+python_mypy_explicit_package_bases: false
 python_mypy_import_root: src
 python_project_kind: application
+python_pytest_coverage_minimum: 80
+python_pytest_markers:
+- 'unit: Unit tests'
+- 'integration: Integration tests'
+- 'slow: Slow tests'
+python_pytest_strict_markers: true
+python_pytest_test_prefix_only: true
+python_pytest_verbose: true
+python_ruff_extra_test_ignores:
+- ARG
+- SIM117
 python_version: '3.14'
 repo_template_policy_ruleset_source: false
 use_aws_ecr: false
 use_chrome_extension: false
 use_dependabot_docker: true
+use_dependabot_docker_compose: true
 use_dependabot_github_actions: true
 use_docker: true
 use_docker_quality_hook: true
