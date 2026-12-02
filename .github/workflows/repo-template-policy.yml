@@ -1,4 +1,4 @@
-name: Repository Template Policy
+name: Repository Template Policy (verification only)
 
 on:
   workflow_run:
