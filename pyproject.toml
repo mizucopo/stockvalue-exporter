@@ -86,3 +86,5 @@ test = "task check"
 
 [tool.uv]
 package = false
+# yfinance pulls in Soup Sieve via Beautiful Soup. CVE-2026-126190 is fixed in 4.0.
+constraint-dependencies = ["soupsieve>=4.0"]
