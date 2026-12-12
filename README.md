@@ -193,7 +193,7 @@ Pull Request は squash merge します。`main` への push で `.github/workfl
 - `v<version>` 形式のGit tagを作成
 - GitHub Releaseを作成
 
-Docker HubへのログインにはGitHub Actions secret `DOCKERHUB_TOKEN` を使用します。移行前の `DOCKER_TOKEN` も互換入力として利用できます。
+Docker Hub へのログインには、対象イメージの照会と公開ができるトークンを GitHub Actions のシークレット `DOCKERHUB_TOKEN` に登録してください。
 
 分類基準は [CONTRIBUTING.md](CONTRIBUTING.md#リリース分類)、設定と復旧手順は [docs/release.md](docs/release.md) を参照してください。
 
