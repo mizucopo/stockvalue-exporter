@@ -1,4 +1,4 @@
-_commit: 5ef1c50
+_commit: aebe996
 _src_path: git@github.com:mizucopo/repo-template.git
 author_email: mizu.copo@gmail.com
 author_name: みず
@@ -35,7 +35,6 @@ python_application_editable: false
 python_include_legacy_stub_dependencies: true
 python_mypy_explicit_package_bases: false
 python_mypy_import_root: src
-python_project_kind: application
 python_pytest_coverage_minimum: 80
 python_pytest_markers:
 - 'unit: Unit tests'
@@ -48,7 +47,6 @@ python_ruff_extra_test_ignores:
 - ARG
 - SIM117
 python_version: '3.14'
-repo_template_policy_ruleset_source: false
 use_aws_ecr: false
 use_chrome_extension: false
 use_dependabot_docker: true
