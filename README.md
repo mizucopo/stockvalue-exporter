@@ -182,6 +182,8 @@ docker compose build prod
 docker compose build dev
 ```
 
+PR では公開対象と同じ `linux/amd64` と `linux/arm64` の両方でイメージをビルドし、コンテナの実行権限と `/health` の応答を確認します。
+
 ## リリース
 
 Pull Request は squash merge します。`main` への push で `.github/workflows/docker-release.yml` が起動し、最新のマージ済み PR の `release:patch`・`release:minor`・`release:major` ラベルに応じて自動採番します。分類ラベルがない PR では公開をスキップします。
@@ -190,8 +192,10 @@ Pull Request は squash merge します。`main` への push で `.github/workfl
 
 - `linux/amd64` と `linux/arm64` のDockerイメージをDocker Hubへ公開
 - `latest` とバージョン番号のDocker image tagを作成
-- `v<version>` 形式のGit tagを作成
+- バージョン番号をそのまま Git タグに使用（例 `2.1.35`）
 - GitHub Releaseを作成
+
+既存の `v2.1.34` 以前の Git タグはそのまま残ります。新しいタグを参照する自動処理では、先頭の `v` を外してください。Docker イメージのタグ形式は変わりません。
 
 Docker Hub へのログインには、対象イメージの照会と公開ができるトークンを GitHub Actions のシークレット `DOCKERHUB_TOKEN` に登録してください。
 
