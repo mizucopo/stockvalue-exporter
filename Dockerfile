@@ -22,7 +22,7 @@ RUN addgroup -S -g "${APP_GID}" appgroup \
     && chown -R appuser:appgroup /home/appuser
 
 ENV PIP_ROOT_USER_ACTION=ignore
-ENV UV_PYTHON_INSTALL_DIR=/opt/uv-python
+ENV UV_PYTHON_DOWNLOADS=never
 
 WORKDIR /app
 COPY .python-version \
@@ -43,8 +43,6 @@ ENV PATH="/app/.venv/bin:$PATH"
 COPY src/ /app/src/
 
 RUN uv sync --locked --no-dev
-
-RUN test ! -d /opt/uv-python || chmod -R a+rX /opt/uv-python
 
 RUN rm /app/.python-version \
     && rm /app/uv.lock

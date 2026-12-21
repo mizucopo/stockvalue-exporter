@@ -17,8 +17,7 @@ RUN apk add --no-cache --virtual .build-deps \
       gcc \
       linux-headers \
       musl-dev \
-      python3-dev \
-    && uv sync --locked \
+    && uv sync --locked --no-python-downloads \
     && apk del .build-deps \
     && (getent group appgroup >/dev/null 2>&1 \
         || addgroup -S -g "${APP_GID}" appgroup) \

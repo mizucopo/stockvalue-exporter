@@ -8,7 +8,7 @@ project_description: A Prometheus custom exporter for real-time stock price moni
     and metrics collection
 project_name: stockvalue-exporter
 project_version: 2.1.24
-python_version: '3.14'
+python_version: '3.15'
 release_type: docker
 use_aws_ecr: false
 use_chrome_extension: false
