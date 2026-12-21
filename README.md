@@ -115,7 +115,7 @@ docker run --rm -p 9100:9100 \
 
 ### 必要なもの
 
-- Python 3.14 以降
+- Python 3.15 系（`.python-version` で指定）
 - [uv](https://docs.astral.sh/uv/)
 - Docker および Docker Compose（イメージをビルドする場合）
 
@@ -123,6 +123,7 @@ docker run --rm -p 9100:9100 \
 
 ```bash
 uv sync --locked
+uv run --frozen python --version
 ```
 
 開発サーバーを起動します。
@@ -134,17 +135,17 @@ uv run python -m src.main
 テストと静的解析を実行します。
 
 ```bash
-uv run task check
+uv run --frozen task check
 ```
 
-本番用および開発用の Docker イメージは、リポジトリのルートでビルドできます。
+Docker ではベースイメージの Python を使い、uv による Python の追加ダウンロードを無効にしています。開発用イメージは本番用イメージを継承するため、リポジトリのルートで次の順にビルドします。
 
 ```bash
 docker compose build prod
 docker compose build dev
 ```
 
-PR では公開対象と同じ `linux/amd64` と `linux/arm64` の両方でイメージをビルドし、コンテナの実行権限と `/health` の応答を確認します。
+PR では公開対象と同じ `linux/amd64` と `linux/arm64` の両方でイメージをビルドし、`/app/.venv` の Python が `.python-version` と一致すること、実行権限、`/health` の応答を確認します。
 
 ## リリース
 
