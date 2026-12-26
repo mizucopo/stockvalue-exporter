@@ -681,7 +681,7 @@ wheels = [
 
 [[package]]
 name = "stockvalue-exporter"
-version = "2.1.37"
+version = "3.0.0"
 source = { editable = "." }
 dependencies = [
     { name = "flask" },
