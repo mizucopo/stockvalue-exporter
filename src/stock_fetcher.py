@@ -37,6 +37,11 @@ def _first_text(*values: object, default: str) -> str:
     """不正なメタデータを JSON やラベルに渡さない。"""
     for value in values:
         if isinstance(value, str) and value.strip():
+            # 不正なサロゲートを含むラベルはスクレイプ全体の出力を妨げる。
+            try:
+                value.encode("utf-8")
+            except UnicodeEncodeError:
+                continue
             return value
     return default
 

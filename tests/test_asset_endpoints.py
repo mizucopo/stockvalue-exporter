@@ -172,6 +172,42 @@ def test_stocks_http_contract_for_all_asset_types(
     assert upstream.call_count == len(ASSETS)
 
 
+def test_invalid_label_text_does_not_break_other_symbols(
+    endpoint_client: tuple[FlaskClient, Mock], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An unpaired surrogate in upstream JSON must not poison the shared registry."""
+    client, upstream = endpoint_client
+    monkeypatch.setattr("src.config.config.AUTO_CLEAR_METRICS", False)
+    upstream.side_effect = [
+        SimpleNamespace(
+            info={
+                "currentPrice": 1,
+                "longName": None,
+                "shortName": "\ud800",
+                "currency": "\ud800",
+                "exchange": "\udfff",
+            }
+        ),
+        SimpleNamespace(info={"currentPrice": 2, "longName": "Apple"}),
+    ]
+    for symbols in ("BAD,AAPL", "AAPL"):
+        response = client.get("/metrics", query_string={"symbols": symbols})
+        assert response.status_code == 200
+        prices = {
+            sample.labels["symbol"]: sample
+            for family in text_string_to_metric_families(
+                response.get_data(as_text=True)
+            )
+            for sample in family.samples
+            if sample.name == "financial_price_current"
+        }
+        assert prices["AAPL"].value == 2
+        assert prices["BAD"].value == 1
+        assert prices["BAD"].labels["name"] == "BAD"
+        assert prices["BAD"].labels["currency"] == "USD"
+        assert prices["BAD"].labels["exchange"] == "Unknown"
+
+
 @pytest.mark.parametrize("auto_clear", [True, False])
 def test_partial_failure_and_recovery(
     endpoint_client: tuple[FlaskClient, Mock],
