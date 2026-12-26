@@ -152,7 +152,9 @@ def test_upstream_serialization_and_lock_release_after_error(
     with ThreadPoolExecutor(max_workers=2) as pool:
         first = pool.submit(first_fetcher.get_stock_data, ["FAIL"])
         second = pool.submit(second_request)
-        assert first.result(timeout=2)["FAIL"]["current_price"] == 0
+        failed = first.result(timeout=2)["FAIL"]
+        assert failed["status"] == "fetch_error"
+        assert failed["current_price"] is None
         assert second.result(timeout=2)["MSFT"]["current_price"] == 110.0
     assert maximum_active == 1
     assert "FAIL" not in first_fetcher.cache

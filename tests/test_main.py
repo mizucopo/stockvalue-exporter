@@ -22,7 +22,7 @@ def _check_startup(debug_enabled: bool) -> None:
 
     assert config.ENABLE_DEBUG_METRICS is debug_enabled
     metrics = main.metrics_factory.get_all_metrics()
-    assert len(metrics) == (9 if debug_enabled else 7)
+    assert len(metrics) == (10 if debug_enabled else 8)
     assert main.app.fetcher.financial_fetch_duration is metrics.get(
         "financial_fetch_duration"
     )
@@ -70,16 +70,18 @@ def _check_startup(debug_enabled: bool) -> None:
             "financial_price_change_percent",
             "financial_last_updated_timestamp",
         }
-        expected_names = core_names.copy()
+        expected_names = core_names | {"financial_fetch_status"}
         if debug_enabled:
             expected_names.update(
                 {"financial_fetch_duration_seconds", "financial_fetch_errors"}
             )
         assert set(families) == expected_names
         for name in core_names:
-            assert any(
-                sample.labels["symbol"] == "AAPL" for sample in families[name].samples
-            )
+            assert [s.labels["symbol"] for s in families[name].samples] == ["AAPL"]
+        assert {
+            (s.labels["symbol"], s.labels["status"], s.value)
+            for s in families["financial_fetch_status"].samples
+        } == {("AAPL", "ok", 1), ("MSFT", "fetch_error", 1)}
         if debug_enabled:
             for family_name, sample_name in (
                 (

@@ -21,9 +21,8 @@ class TestMetricsReduction:
 
         assert factory.registry is isolated_registry
 
-        # 統一メトリクス削減後の期待されるメトリクス数確認（9個）
         all_metrics = factory.get_all_metrics()
-        assert len(all_metrics) == 9
+        assert len(all_metrics) == 10
 
         # デバッグ系メトリクスの存在確認
         assert "financial_fetch_duration" in all_metrics
@@ -32,8 +31,8 @@ class TestMetricsReduction:
     @pytest.mark.parametrize(
         ("enable_debug_metrics", "expected_count"),
         [
-            pytest.param(True, 9, id="debug-enabled"),
-            pytest.param(False, 7, id="debug-disabled"),
+            pytest.param(True, 10, id="debug-enabled"),
+            pytest.param(False, 8, id="debug-disabled"),
         ],
     )
     def test_unified_metrics_structure(
@@ -50,6 +49,7 @@ class TestMetricsReduction:
         all_metrics = factory.get_all_metrics()
 
         expected_metrics = {
+            "financial_fetch_status",
             "financial_price",
             "financial_volume",
             "financial_market_cap",

@@ -1,6 +1,7 @@
 """メトリクスファクトリーモジュール."""
 
 import logging
+from collections.abc import Set
 from typing import Any, Protocol
 
 from prometheus_client import REGISTRY, CollectorRegistry, Counter, Gauge, Histogram
@@ -20,6 +21,12 @@ class MetricsFactory:
     # 統一メトリクス設定（全資産タイプを1つのメトリクスで処理）
     DEFAULT_METRICS_CONFIG = {
         "gauges": [
+            {
+                "name": "financial_fetch_status",
+                "description": "Financial data fetch status (1 for active status)",
+                "labels": ["symbol", "asset_type", "status"],
+                "key": "financial_fetch_status",
+            },
             # 共通価格・値・レートメトリクス
             {
                 "name": "financial_price_current",
@@ -181,6 +188,19 @@ class MetricsFactory:
             すべてのメトリクスの辞書
         """
         return self.metrics
+
+    def clear_symbol_gauges(self, symbols: Set[str]) -> None:
+        """対象銘柄の古い系列だけを、前回の銘柄名や取引所にかかわらず削除する."""
+        for config in self.config.get("gauges", []):
+            metric = self.get_metric(str(config["key"]))
+            labels = config["labels"]
+            if not isinstance(metric, Gauge) or "symbol" not in labels:
+                continue
+            for family in metric.collect():
+                for sample in family.samples:
+                    if sample.labels["symbol"] in symbols:
+                        # remove は Gauge 定義と同じ順序のラベル値を受け取る。
+                        metric.remove(*(sample.labels[key] for key in labels))
 
     def clear_all_metrics(self) -> None:
         """全てのメトリクスのデータをクリアする（レジストリからは削除しない）.
