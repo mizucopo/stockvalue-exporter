@@ -17,10 +17,11 @@ from src.base_view import BaseView
 pytestmark = pytest.mark.integration
 
 FETCH_TIMESTAMP = 1_750_000_000.0
+CACHE_TTL = 60
 ASSETS = {
     "AAPL": ("Apple", "stock", "EUR", "XPAR", 1234, 9000),
-    "USDJPY=X": ("US Dollar / Yen", "forex", "JPY", "FX", 0, 0),
-    "^GSPC": ("S&P 500", "index", "USD", "INDEX", 1234, 0),
+    "USDJPY=X": ("US Dollar / Yen", "forex", "JPY", "FX", None, None),
+    "^GSPC": ("S&P 500", "index", "USD", "INDEX", 1234, None),
     "BTC-USD": ("Bitcoin", "crypto", "USD", "CRYPTO", 1234, 9000),
 }
 SYMBOL_QUERY = [("symbols", " aapl,usdjpy=x "), ("symbols", "^gspc,btc-usd")]
@@ -36,6 +37,7 @@ def endpoint_client(monkeypatch: pytest.MonkeyPatch) -> tuple[FlaskClient, Mock]
     )
     monkeypatch.setattr("src.config.config.ENABLE_DEBUG_METRICS", True)
     monkeypatch.setattr("src.config.config.AUTO_CLEAR_METRICS", True)
+    monkeypatch.setattr("src.config.config.CACHE_TTL_SECONDS", CACHE_TTL)
     monkeypatch.setattr("src.stock_fetcher.time.time", lambda: FETCH_TIMESTAMP)
     # src.main configures this shared view dependency; restore it during teardown.
     monkeypatch.setattr(BaseView, "_app_instance", BaseView._app_instance)
@@ -112,11 +114,13 @@ def test_metrics_http_contract_for_all_asset_types(
                 tuple(sorted(timestamp_labels.items())),
             )
         ] = FETCH_TIMESTAMP
-        if volume:
+        status_labels = {**timestamp_labels, "status": "ok"}
+        expected[("financial_fetch_status", tuple(sorted(status_labels.items())))] = 1
+        if volume is not None:
             expected[("financial_volume_current", tuple(sorted(labels.items())))] = (
                 volume
             )
-        if market_cap:
+        if market_cap is not None:
             expected[("financial_market_cap", tuple(sorted(labels.items())))] = (
                 market_cap
             )
@@ -146,6 +150,7 @@ def test_stocks_http_contract_for_all_asset_types(
     expected_data = {
         symbol: {
             "symbol": symbol,
+            "status": "ok",
             "name": name,
             "currency": currency,
             "exchange": exchange,
@@ -165,3 +170,93 @@ def test_stocks_http_contract_for_all_asset_types(
     assert payload["data"] == expected_data
     upstream.assert_has_calls([call(symbol) for symbol in ASSETS])
     assert upstream.call_count == len(ASSETS)
+
+
+@pytest.mark.parametrize("auto_clear", [True, False])
+def test_partial_failure_and_recovery(
+    endpoint_client: tuple[FlaskClient, Mock],
+    monkeypatch: pytest.MonkeyPatch,
+    auto_clear: bool,
+) -> None:
+    """Expired prices disappear on failure, including with persistent gauges."""
+    client, upstream = endpoint_client
+    monkeypatch.setattr("src.config.config.AUTO_CLEAR_METRICS", auto_clear)
+    # Prime gauges with real metadata, including an unrelated symbol.
+    first = client.get("/metrics?symbols=AAPL,USDJPY=X,^GSPC")
+    assert first.status_code == 200
+    assert 'name="Apple"' in first.get_data(as_text=True)
+    now = FETCH_TIMESTAMP + CACHE_TTL + 1
+    monkeypatch.setattr("src.stock_fetcher.time.time", lambda: now)
+
+    def partial_failure(symbol: str) -> SimpleNamespace:
+        if symbol == "AAPL":
+            return SimpleNamespace(info={"currentPrice": float("nan"), "volume": 5})
+        if symbol == "USDJPY=X":
+            raise RuntimeError("upstream unavailable")
+        return SimpleNamespace(
+            info={"currentPrice": 0, "previousClose": 2, "volume": 0}
+        )
+
+    upstream.side_effect = partial_failure
+    query = {"symbols": "AAPL,USDJPY=X,BTC-USD"}
+    response = client.get("/api/stocks", query_string=query)
+    assert response.status_code == 200
+    data = response.get_json()["data"]
+    assert data["AAPL"]["status"] == "invalid_price"
+    assert data["USDJPY=X"]["status"] == "fetch_error"
+    for symbol in ("AAPL", "USDJPY=X"):
+        for key in (
+            "current_price",
+            "previous_close",
+            "price_change",
+            "price_change_percent",
+            "volume",
+            "market_cap",
+            "timestamp",
+        ):
+            assert data[symbol][key] is None
+    assert data["BTC-USD"]["status"] == "ok"
+    assert data["BTC-USD"]["current_price"] == 0
+    assert data["BTC-USD"]["price_change_percent"] == -100
+    assert data["BTC-USD"]["timestamp"] == now
+
+    def scrape() -> dict[str, dict[str, float]]:
+        response = client.get("/metrics", query_string=query)
+        assert response.status_code == 200
+        gauges: dict[str, dict[str, float]] = {}
+        for family in text_string_to_metric_families(response.get_data(as_text=True)):
+            if family.type != "gauge" or family.name.endswith("_created"):
+                continue
+            for sample in family.samples:
+                values = gauges.setdefault(sample.labels["symbol"], {})
+                key = sample.labels.get("status", sample.name)
+                assert key not in values
+                values[key] = sample.value
+        return gauges
+
+    now += 1
+    failed = scrape()
+    assert failed["AAPL"] == {"invalid_price": 1}
+    assert failed["USDJPY=X"] == {"fetch_error": 1}
+    assert ("^GSPC" in failed) is not auto_clear
+    assert failed["BTC-USD"] == {
+        "ok": 1,
+        "financial_price_current": 0,
+        "financial_previous_close": 2,
+        "financial_price_change": -2,
+        "financial_price_change_percent": -100,
+        "financial_volume_current": 0,
+        "financial_last_updated_timestamp": now - 1,
+    }
+
+    upstream.side_effect = None
+    upstream.return_value = SimpleNamespace(info={"regularMarketPrice": 123})
+    recovered = scrape()
+    for symbol in ("AAPL", "USDJPY=X"):
+        assert recovered[symbol] == {
+            "ok": 1,
+            "financial_price_current": 123,
+            "financial_last_updated_timestamp": now,
+        }
+    assert recovered["BTC-USD"] == failed["BTC-USD"]
+    assert upstream.call_count == 10  # 3 initial + 3 JSON + 2 failures + 2 retries

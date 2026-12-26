@@ -1,6 +1,7 @@
 """株価データフェッチャーモジュール."""
 
 import logging
+import math
 import time
 from threading import Lock
 from typing import Any
@@ -12,6 +13,32 @@ from .cache import LRUCache
 from .symbol_classifier import AssetType, SymbolClassifier
 
 logger = logging.getLogger(__name__)
+
+
+class InvalidPriceError(ValueError):
+    """取得したデータに有効な現在価格がない。"""
+
+
+def _first_finite(*values: object) -> float | None:
+    """候補から最初の有限な数値を返す。真偽値と数値文字列は除外する。"""
+    for value in values:
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            continue
+        try:
+            if math.isfinite(value):
+                return value
+        except OverflowError:
+            # Prometheus の浮動小数点数で表現できない巨大な整数。
+            continue
+    return None
+
+
+def _first_text(*values: object, default: str) -> str:
+    """不正なメタデータを JSON やラベルに渡さない。"""
+    for value in values:
+        if isinstance(value, str) and value.strip():
+            return value
+    return default
 
 
 class StockDataFetcher:
@@ -36,118 +63,82 @@ class StockDataFetcher:
         self.financial_fetch_errors = financial_fetch_errors
 
     def _calculate_price_changes(
-        self, current_price: float, previous_close: float
-    ) -> tuple[float, float]:
-        """価格変動を計算する.
-
-        Args:
-            current_price: 現在価格
-            previous_close: 前日終値
-
-        Returns:
-            価格変動額と価格変動率のタプル
-        """
-        price_change = current_price - previous_close if previous_close else 0
-        price_change_percent = (
-            (price_change / previous_close * 100) if previous_close else 0
-        )
-        return price_change, price_change_percent
+        self, current_price: float, previous_close: float | None
+    ) -> tuple[float | None, float | None]:
+        """前日終値が 0 なら変動額だけを計算し、計算不能な値は欠測とする。"""
+        if previous_close is None:
+            return None, None
+        change = _first_finite(current_price - previous_close)
+        if change is None or previous_close == 0:
+            return change, None
+        return change, _first_finite(change / previous_close * 100)
 
     def _create_stock_data(
         self, symbol: str, info: dict[str, Any], asset_type: AssetType
     ) -> dict[str, Any]:
-        """株価データ構造を作成する.
-
-        Args:
-            symbol: 銘柄シンボル
-            info: Yahoo Finance APIから取得した情報
-            asset_type: 資産タイプ
-
-        Returns:
-            統一された株価データ構造
-        """
-        # 価格情報の取得
-        current_price = info.get("currentPrice", info.get("regularMarketPrice", 0))
-        previous_close = info.get(
-            "previousClose", info.get("regularMarketPreviousClose", 0)
+        """全資産で現在価格を必須とし、取得できた任意項目だけを含める。"""
+        current_price = _first_finite(
+            info.get("currentPrice"), info.get("regularMarketPrice")
         )
-
-        # 価格変動の計算
+        if current_price is None:
+            raise InvalidPriceError(f"No valid current price for symbol: {symbol}")
+        previous_close = _first_finite(
+            info.get("previousClose"), info.get("regularMarketPreviousClose")
+        )
         price_change, price_change_percent = self._calculate_price_changes(
             current_price, previous_close
         )
 
-        # 資産タイプ別の条件設定
-        is_forex = asset_type == AssetType.FOREX
-        is_index = asset_type == AssetType.INDEX
-        is_crypto = asset_type == AssetType.CRYPTO
-
-        # 通貨と取引所の設定
         currency = SymbolClassifier.get_currency_for_symbol(symbol)
         exchange = SymbolClassifier.get_exchange_for_symbol(symbol)
-
-        # 株式の場合は、API情報がある場合はそれを使用
         if asset_type == AssetType.STOCK:
-            api_currency = info.get("currency")
-            api_exchange = info.get("exchange")
-            if api_currency:
-                currency = api_currency
-            if api_exchange:
-                exchange = api_exchange
-        elif not is_forex and not is_index and not is_crypto:
-            # 株式以外でAPI情報がある場合
-            api_currency = info.get("currency")
-            if api_currency:
-                currency = api_currency
+            currency = _first_text(info.get("currency"), default=currency)
+            exchange = _first_text(info.get("exchange"), default=exchange)
 
         return {
+            "status": "ok",
             "symbol": symbol,
-            "name": info.get("longName", info.get("shortName", symbol)),
+            "name": _first_text(
+                info.get("longName"), info.get("shortName"), default=symbol
+            ),
             "currency": currency,
             "exchange": exchange,
-            "asset_type": asset_type.value,  # 資産タイプを追加
+            "asset_type": asset_type.value,
             "current_price": current_price,
             "previous_close": previous_close,
             "price_change": price_change,
             "price_change_percent": price_change_percent,
             "volume": (
-                0
-                if is_forex
-                else info.get("volume", info.get("regularMarketVolume", 0))
+                _first_finite(info.get("volume"), info.get("regularMarketVolume"))
+                if asset_type != AssetType.FOREX
+                else None
             ),
-            "market_cap": 0 if (is_forex or is_index) else info.get("marketCap", 0),
+            "market_cap": (
+                _first_finite(info.get("marketCap"))
+                if asset_type in (AssetType.STOCK, AssetType.CRYPTO)
+                else None
+            ),
             "timestamp": time.time(),
         }
 
-    def _create_error_data(self, symbol: str) -> dict[str, Any]:
-        """エラー時のデフォルトデータを作成する.
-
-        Args:
-            symbol: 銘柄シンボル
-
-        Returns:
-            エラー時のデフォルト株価データ構造
-        """
-        error_asset_type = SymbolClassifier.get_asset_type(symbol)
-        is_forex_error = error_asset_type == AssetType.FOREX
-        is_index_error = error_asset_type == AssetType.INDEX
-
-        error_currency = SymbolClassifier.get_currency_for_symbol(symbol)
-        error_exchange = SymbolClassifier.get_exchange_for_symbol(symbol)
-
+    def _create_error_data(self, symbol: str, error: Exception) -> dict[str, Any]:
+        """取得失敗時は銘柄と状態だけを示し、数値と更新時刻を欠測にする。"""
         return {
+            "status": "invalid_price"
+            if isinstance(error, InvalidPriceError)
+            else "fetch_error",
             "symbol": symbol,
             "name": symbol,
-            "currency": error_currency,
-            "exchange": error_exchange,
-            "asset_type": error_asset_type.value,  # 資産タイプを追加
-            "current_price": 0,
-            "previous_close": 0,
-            "price_change": 0,
-            "price_change_percent": 0,
-            "volume": 0,
-            "market_cap": 0 if (is_forex_error or is_index_error) else 0,
-            "timestamp": time.time(),
+            "currency": SymbolClassifier.get_currency_for_symbol(symbol),
+            "exchange": SymbolClassifier.get_exchange_for_symbol(symbol),
+            "asset_type": SymbolClassifier.get_asset_type(symbol).value,
+            "current_price": None,
+            "previous_close": None,
+            "price_change": None,
+            "price_change_percent": None,
+            "volume": None,
+            "market_cap": None,
+            "timestamp": None,
         }
 
     def _get_currency_symbol(self, currency: str) -> str:
@@ -233,8 +224,8 @@ class StockDataFetcher:
                     ticker = yf.Ticker(symbol)
                     info = ticker.info
 
-                    if not info:
-                        raise ValueError(f"No data found for symbol: {symbol}")
+                    if not isinstance(info, dict) or not info:
+                        raise ValueError(f"Invalid response for symbol: {symbol}")
 
                     # 資産タイプの判定
                     asset_type = SymbolClassifier.get_asset_type(symbol)
@@ -254,17 +245,15 @@ class StockDataFetcher:
                 # 適切な通貨記号を取得
                 currency_symbol = self._get_currency_symbol(stock_data["currency"])
                 logger.info(
-                    f"Successfully fetched data for {symbol}: "
-                    f"{currency_symbol}{stock_data['current_price']} "
-                    f"({currency_symbol}{stock_data['price_change']:+.2f}, "
-                    f"{stock_data['price_change_percent']:+.2f}%)"
+                    "Successfully fetched data for %s: %s%s",
+                    symbol,
+                    currency_symbol,
+                    stock_data["current_price"],
                 )
 
             except Exception as e:
-                logger.error(f"Error fetching data for {symbol}: {e}")
-
-                # エラー時のデフォルトデータを作成
-                error_data = self._create_error_data(symbol)
+                logger.error("Error fetching data for %s: %s", symbol, type(e).__name__)
+                error_data = self._create_error_data(symbol, e)
                 results[symbol] = error_data
 
                 # エラーメトリクス記録
