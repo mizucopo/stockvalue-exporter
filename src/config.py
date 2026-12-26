@@ -39,9 +39,6 @@ class Config:
         self.AUTO_CLEAR_METRICS = (
             os.getenv("AUTO_CLEAR_METRICS", "true").lower() == "true"
         )
-        self.METRICS_TTL_SECONDS = int(
-            os.getenv("METRICS_TTL_SECONDS", "3600")
-        )  # 1時間
 
         # メトリクス制御設定（本番環境では不要なメトリクスを無効化）
         # 注意: 統一メトリクス実装により、レンジメトリクスは廃止されました
@@ -92,17 +89,6 @@ class Config:
             本番環境の場合True
         """
         return os.getenv("ENVIRONMENT", "development").lower() == "production"
-
-    def get_cache_key(self, symbols: list[str]) -> str:
-        """キャッシュキーを生成する.
-
-        Args:
-            symbols: シンボルのリスト
-
-        Returns:
-            キャッシュキー
-        """
-        return f"stock_data:{'_'.join(sorted(symbols))}"
 
     def validate_symbols(self, symbols: list[str]) -> bool:
         """シンボルの妥当性を検証する.
