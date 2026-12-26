@@ -160,23 +160,25 @@ def test_startup_and_http_contract(
 
 
 @pytest.mark.parametrize(
-    ("request_timeout", "max_retries"),
-    [("30", "3"), ("1", "0"), ("unused", "unused")],
+    ("request_timeout", "max_retries", "metrics_ttl"),
+    [("30", "3", "3600"), ("1", "0", "0"), ("unused", "unused", "unused")],
     ids=["old-defaults", "custom-values", "non-numeric-values"],
 )
 @pytest.mark.parametrize(
     ("environment", "debug_enabled"),
     [("production", False), ("development", True)],
 )
-def test_startup_ignores_unused_timeout_retry_environment(
+def test_startup_ignores_removed_environment_variables(
     monkeypatch: pytest.MonkeyPatch,
     request_timeout: str,
     max_retries: str,
+    metrics_ttl: str,
     environment: str,
     debug_enabled: bool,
 ) -> None:
     monkeypatch.setenv("REQUEST_TIMEOUT_SECONDS", request_timeout)
     monkeypatch.setenv("MAX_RETRIES", max_retries)
+    monkeypatch.setenv("METRICS_TTL_SECONDS", metrics_ttl)
     _run_in_fresh_process(f"_check_startup({debug_enabled!r})", environment, None)
 
 
