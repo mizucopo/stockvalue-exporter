@@ -19,7 +19,8 @@ class TestMetricsFactory:
 
         assert factory.config == MetricsFactory.DEFAULT_METRICS_CONFIG
         assert isinstance(factory.metrics, dict)
-        assert len(factory.metrics) > 0
+        assert isinstance(factory.get_metric("financial_price"), Gauge)
+        assert isinstance(factory.get_metric("financial_fetch_errors"), Counter)
 
     def test_init_with_custom_config(
         self, isolated_registry: CollectorRegistry
@@ -164,18 +165,6 @@ class TestMetricsFactory:
         metric = factory.get_metric("non_existing_metric")
         assert metric is None
 
-    def test_get_all_metrics(self, isolated_registry: CollectorRegistry) -> None:
-        """全メトリクス取得をテストする."""
-        factory = MetricsFactory(registry=isolated_registry)
-
-        all_metrics = factory.get_all_metrics()
-        assert isinstance(all_metrics, dict)
-        assert len(all_metrics) > 0
-
-        # DEFAULT_METRICS_CONFIGの統一メトリクスが含まれているか確認
-        assert "financial_price" in all_metrics
-        assert "financial_fetch_errors" in all_metrics
-
     def test_create_default_classmethod(
         self, isolated_registry: CollectorRegistry
     ) -> None:
@@ -236,8 +225,7 @@ class TestMetricsFactory:
 
         factory = MetricsFactory(empty_config, registry=isolated_registry)
 
-        assert len(factory.metrics) == 0
-        assert factory.get_all_metrics() == {}
+        assert factory.metrics == {}
 
     def test_missing_config_sections(
         self, isolated_registry: CollectorRegistry
@@ -264,42 +252,32 @@ class TestMetricsFactory:
         """全メトリクスクリア機能のテスト."""
         factory = MetricsFactory(registry=isolated_registry)
 
-        # いくつかのメトリクスに値を設定（統一メトリクス名を使用）
+        definitions = factory.metrics.copy()
         financial_price = factory.get_metric("financial_price")
         financial_volume = factory.get_metric("financial_volume")
+        assert isinstance(financial_price, Gauge)
+        assert isinstance(financial_volume, Gauge)
 
-        if financial_price and isinstance(financial_price, Gauge):
-            financial_price.labels(
-                symbol="AAPL",
-                name="Apple Inc.",
-                currency="USD",
-                exchange="NASDAQ",
-                asset_type="stock",
-            ).set(150.0)
-        if financial_volume and isinstance(financial_volume, Gauge):
-            financial_volume.labels(
-                symbol="AAPL", name="Apple Inc.", exchange="NASDAQ", asset_type="stock"
-            ).set(1000000)
+        labels = {
+            "symbol": "AAPL",
+            "name": "Apple Inc.",
+            "exchange": "NASDAQ",
+            "asset_type": "stock",
+        }
+        price_labels = {**labels, "currency": "USD"}
+        financial_price.labels(**price_labels).set(150.0)
+        financial_volume.labels(**labels).set(1000000)
+        sample = isolated_registry.get_sample_value
+        assert sample("financial_price_current", price_labels) == 150.0
+        assert sample("financial_volume_current", labels) == 1000000
 
-        # メトリクスが設定されていることを確認
-        metrics_before = factory.get_all_metrics()
-        assert len(metrics_before) > 0
-
-        # 全メトリクスをクリア
         factory.clear_all_metrics()
 
         # メトリクス自体は存在するが、値がクリアされていることを確認
-        metrics_after = factory.get_all_metrics()
-        assert len(metrics_after) == len(metrics_before)  # メトリクス定義は残る
+        assert factory.metrics == definitions
+        assert sample("financial_price_current", price_labels) is None
+        assert sample("financial_volume_current", labels) is None
 
         # 新しい値を設定できることを確認
-        if financial_price and isinstance(financial_price, Gauge):
-            financial_price.labels(
-                symbol="GOOGL",
-                name="Google",
-                currency="USD",
-                exchange="NASDAQ",
-                asset_type="stock",
-            ).set(100.0)
-            # メトリクスが正常に動作することを確認
-            assert financial_price is not None
+        financial_price.labels(**price_labels).set(100.0)
+        assert sample("financial_price_current", price_labels) == 100.0
