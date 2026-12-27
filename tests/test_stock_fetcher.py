@@ -136,7 +136,9 @@ class TestStockDataFetcher:
             stock_data = result["AAPL"]
             assert stock_data["symbol"] == "AAPL"
             assert stock_data["asset_type"] == "stock"  # 統一メトリクス: asset_type追加
-            assert stock_data["current_price"] == 0
+            assert stock_data["status"] == "fetch_error"
+            assert stock_data["current_price"] is None
+            assert stock_data["timestamp"] is None
             assert stock_data["name"] == "AAPL"
 
             # エラーメトリクスが記録されたか確認
@@ -154,12 +156,14 @@ class TestStockDataFetcher:
 
         with patch("time.time", return_value=1000):
             failed = fetcher.get_stock_data(["AAPL"])
-            assert failed["AAPL"]["current_price"] == 0
+            assert failed["AAPL"]["status"] == "fetch_error"
+            assert failed["AAPL"]["current_price"] is None
             assert fetcher.cache.get("AAPL") is None
 
             recovered = fetcher.get_stock_data(["AAPL"])
             repeated = fetcher.get_stock_data(["AAPL"])
 
+        assert recovered["AAPL"]["status"] == "ok"
         assert recovered["AAPL"]["current_price"] == 150.0
         assert repeated == recovered
         assert mock_ticker.call_count == 2
@@ -194,6 +198,93 @@ class TestStockDataFetcher:
             # 実行時間メトリクスが記録されたか確認（統一メトリクス対応）
             mock_duration.labels.assert_called_with(symbol="AAPL", asset_type="stock")
             mock_duration.labels().observe.assert_called_with(2)  # 2秒の実行時間
+
+    @pytest.mark.parametrize(
+        ("info", "status"),
+        [
+            (None, "fetch_error"),
+            ([], "fetch_error"),
+            (["price"], "fetch_error"),
+            ({}, "fetch_error"),
+            ({"previousClose": 42}, "invalid_price"),
+            ({"currentPrice": None}, "invalid_price"),
+            ({"currentPrice": True}, "invalid_price"),
+            ({"regularMarketPrice": "42"}, "invalid_price"),
+            ({"currentPrice": float("nan")}, "invalid_price"),
+            ({"regularMarketPrice": float("inf")}, "invalid_price"),
+            ({"currentPrice": -float("inf")}, "invalid_price"),
+            ({"currentPrice": 10**400}, "invalid_price"),
+        ],
+    )
+    @patch("src.stock_fetcher.yf.Ticker")
+    def test_invalid_response_is_retried(
+        self, ticker: Mock, info: object, status: str
+    ) -> None:
+        """不正な応答は保存せず、再取得した正常なゼロ価格を再利用する。"""
+        errors = Mock()
+        duration = Mock()
+        fetcher = StockDataFetcher(duration, errors)
+        ticker.side_effect = [
+            Mock(info=info),
+            Mock(info={"currentPrice": 0, "regularMarketPrice": 42}),
+        ]
+        failed = fetcher.get_stock_data(["BTC-USD"])["BTC-USD"]
+        assert failed["status"] == status
+        assert failed["current_price"] is None
+        assert failed["timestamp"] is None
+        assert "BTC-USD" not in fetcher.cache
+        errors.labels.return_value.inc.assert_called_once()
+        duration.labels.assert_not_called()
+
+        recovered = fetcher.get_stock_data(["BTC-USD"])["BTC-USD"]
+        assert recovered["status"] == "ok"
+        assert recovered["current_price"] == 0
+        assert recovered == fetcher.get_stock_data(["BTC-USD"])["BTC-USD"]
+        assert ticker.call_count == 2
+        duration.labels.return_value.observe.assert_called_once()
+
+    @patch("src.stock_fetcher.yf.Ticker")
+    def test_price_fallback_and_optional_fields(self, ticker: Mock) -> None:
+        ticker.return_value.info = {
+            "currentPrice": None,
+            "regularMarketPrice": 15,
+            "previousClose": float("nan"),
+            "regularMarketPreviousClose": 0,
+            "volume": "missing",
+            "regularMarketVolume": 0,
+            "marketCap": float("inf"),
+            "longName": None,
+            "shortName": "Apple",
+            "currency": {},
+            "exchange": ["bad"],
+        }
+        data = StockDataFetcher().get_stock_data(["AAPL"])["AAPL"]
+        assert data["status"] == "ok"
+        assert data["current_price"] == 15
+        assert data["previous_close"] == 0
+        assert data["price_change"] == 15
+        assert data["price_change_percent"] is None
+        assert data["volume"] == 0
+        assert data["market_cap"] is None
+        assert data["name"] == "Apple"
+        assert data["currency"] == "USD"
+        assert data["exchange"] == "Unknown"
+
+    @pytest.mark.parametrize(
+        ("previous", "change"),
+        [(None, None), (False, None), (float("nan"), None), (-1e308, None), (1, 1e308)],
+    )
+    @patch("src.stock_fetcher.yf.Ticker")
+    def test_unavailable_changes(
+        self, ticker: Mock, previous: float | None, change: float | None
+    ) -> None:
+        """前日終値の欠測や計算結果のオーバーフローは現在価格と分けて扱う。"""
+        ticker.return_value.info = {"currentPrice": 1e308, "previousClose": previous}
+        data = StockDataFetcher().get_stock_data(["^GSPC"])["^GSPC"]
+        assert data["status"] == "ok"
+        assert data["current_price"] == 1e308
+        assert data["price_change"] == change
+        assert data["price_change_percent"] is None
 
     def test_get_stock_data_multiple_symbols(self) -> None:
         """複数シンボルの株価データ取得をテストする."""
@@ -274,8 +365,8 @@ class TestStockDataFetcher:
             assert forex_data["currency"] == "JPY"
             assert forex_data["exchange"] == "FX"
             # 為替ペア特有の値（株式では使用されない値）
-            assert forex_data["market_cap"] == 0
-            assert forex_data["volume"] == 0
+            assert forex_data["market_cap"] is None
+            assert forex_data["volume"] is None
 
     @patch("src.stock_fetcher.yf")
     def test_get_stock_data_forex_error(self, mock_yf: Mock) -> None:
@@ -296,9 +387,10 @@ class TestStockDataFetcher:
             assert forex_data["currency"] == "JPY"
             assert forex_data["exchange"] == "FX"
             assert forex_data["asset_type"] == "forex"  # 統一メトリクス: asset_type追加
-            assert forex_data["current_price"] == 0
-            assert forex_data["market_cap"] == 0
-            assert forex_data["volume"] == 0
+            assert forex_data["status"] == "fetch_error"
+            assert forex_data["current_price"] is None
+            assert forex_data["market_cap"] is None
+            assert forex_data["volume"] is None
 
     @patch("src.stock_fetcher.yf")
     def test_get_stock_data_mixed_symbols(self, mock_yf: Mock) -> None:
@@ -340,8 +432,8 @@ class TestStockDataFetcher:
             # 為替レートデータの確認
             assert "USDJPY=X" in result
             forex_data = result["USDJPY=X"]
-            assert forex_data["market_cap"] == 0
-            assert forex_data["volume"] == 0
+            assert forex_data["market_cap"] is None
+            assert forex_data["volume"] is None
 
     def test_get_currency_symbol(self) -> None:
         """通貨記号の取得をテストする."""
@@ -397,4 +489,4 @@ class TestStockDataFetcher:
             assert index_data["exchange"] == "INDEX"
             assert index_data["volume"] == 2978585000
             # 指数特有の値（株式では使用される値）
-            assert index_data["market_cap"] == 0
+            assert index_data["market_cap"] is None

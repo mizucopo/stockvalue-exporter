@@ -1,6 +1,7 @@
 """メトリクスビューモジュール."""
 
 import logging
+from collections.abc import Set
 from threading import Lock
 from typing import Any, Protocol
 
@@ -21,6 +22,10 @@ class MetricsFactoryProtocol(Protocol):
         """全てのメトリクスをクリアする."""
         ...
 
+    def clear_symbol_gauges(self, symbols: Set[str]) -> None:
+        """指定銘柄の Gauge メトリクスをクリアする."""
+        ...
+
 
 logger = logging.getLogger(__name__)
 
@@ -35,10 +40,10 @@ class MetricsView(BaseView):
         self,
         metric: Gauge | Counter | Histogram | None,
         labels: dict[str, str],
-        value: float,
+        value: float | None,
     ) -> None:
-        """Gaugeメトリクスに値を設定する（型安全）."""
-        if metric is not None and isinstance(metric, Gauge):
+        """値があるときだけ Gauge を作成し、実測値の 0 も公開する."""
+        if value is not None and isinstance(metric, Gauge):
             metric.labels(**labels).set(value)
 
     def _increment_counter_metric(
@@ -164,9 +169,24 @@ class MetricsView(BaseView):
             stock_data_dict: 銘柄別の金融データ辞書
         """
         metrics_factory = self.app.metrics_factory
+        # 全消去が無効でも今回取得した銘柄の状態と値はすべて置き換える。
+        metrics_factory.clear_symbol_gauges(stock_data_dict.keys())
 
         for symbol, data in stock_data_dict.items():
             try:
+                status = data["status"]
+                self._set_gauge_metric(
+                    metrics_factory.get_metric("financial_fetch_status"),
+                    {
+                        "symbol": symbol,
+                        "asset_type": data["asset_type"],
+                        "status": status,
+                    },
+                    1,
+                )
+                if status != "ok":
+                    continue
+
                 # 各カテゴリのメトリクスを更新
                 self._update_price_metrics(data, metrics_factory)
                 self._update_volume_and_market_metrics(data, metrics_factory)

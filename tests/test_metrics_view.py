@@ -15,7 +15,7 @@ class TestMetricsView:
     def test_update_prometheus_metrics(
         self, isolated_registry: CollectorRegistry
     ) -> None:
-        """update_prometheus_metricsメトリクスメソッドをテストする."""
+        """銘柄名や取引所の変更、欠測、失敗で以前の系列が残らない."""
         from src.metrics_factory import MetricsFactory
 
         # 独立したレジストリでMetricsFactoryを作成
@@ -28,6 +28,7 @@ class TestMetricsView:
         stock_data = {
             "AAPL": {
                 "symbol": "AAPL",
+                "status": "ok",
                 "name": "Apple Inc.",
                 "currency": "USD",
                 "exchange": "NASDAQ",
@@ -45,8 +46,47 @@ class TestMetricsView:
         metrics_view = MetricsView(app_instance=mock_app)
         metrics_view.update_prometheus_metrics(stock_data)
 
-        # メトリクスが作成されたか確認
-        assert len(metrics_factory.metrics) > 0
+        data = stock_data["AAPL"]
+        updated = {
+            **data,
+            "name": "Apple",
+            "exchange": "XPAR",
+            "currency": "EUR",
+            "current_price": 0,
+            "volume": None,
+            "market_cap": None,
+            "previous_close": None,
+            "price_change": None,
+            "price_change_percent": None,
+            "timestamp": 1638361000,
+        }
+        metrics_view.update_prometheus_metrics({"AAPL": updated})
+        samples = [
+            sample
+            for family in isolated_registry.collect()
+            for sample in family.samples
+        ]
+        assert sorted((s.name, s.value) for s in samples) == [
+            ("financial_fetch_status", 1),
+            ("financial_last_updated_timestamp", 1638361000),
+            ("financial_price_current", 0),
+        ]
+        price = next(s for s in samples if s.name == "financial_price_current")
+        assert price.labels["name"] == "Apple"
+        assert price.labels["currency"] == "EUR"
+        assert price.labels["exchange"] == "XPAR"
+
+        # 価格が残っている入力でも、失敗時は状態だけを公開する。
+        failed = {**data, "status": "invalid_price"}
+        metrics_view.update_prometheus_metrics({"AAPL": failed})
+        [failure] = [
+            sample
+            for family in isolated_registry.collect()
+            for sample in family.samples
+        ]
+        assert failure.name == "financial_fetch_status"
+        assert failure.labels["status"] == "invalid_price"
+        assert failure.value == 1
 
     def test_update_prometheus_metrics_with_exception(
         self, isolated_registry: CollectorRegistry
@@ -74,6 +114,7 @@ class TestMetricsView:
         stock_data = {
             "AAPL": {
                 "symbol": "AAPL",
+                "status": "ok",
                 "name": "Apple Inc.",
                 "exchange": "NASDAQ",
                 "asset_type": "stock",  # 統一メトリクス: asset_type追加
@@ -101,7 +142,7 @@ class TestMetricsView:
 
         # モック株価データ
         mock_stock_data = {
-            "AAPL": {"symbol": "AAPL", "current_price": 150.0},
+            "AAPL": {"symbol": "AAPL", "status": "ok", "current_price": 150.0},
         }
         mock_fetcher.get_stock_data.return_value = mock_stock_data
 
@@ -305,6 +346,8 @@ class TestMetricsView:
                 mock_app.fetcher.get_stock_data.return_value = {
                     "AAPL": {
                         "symbol": "AAPL",
+                        "status": "ok",
+                        "asset_type": "stock",
                         "name": "Apple Inc.",
                         "current_price": 150.0,
                         "currency": "USD",
@@ -352,6 +395,8 @@ class TestMetricsView:
                 mock_app.fetcher.get_stock_data.return_value = {
                     "AAPL": {
                         "symbol": "AAPL",
+                        "status": "ok",
+                        "asset_type": "stock",
                         "name": "Apple Inc.",
                         "current_price": 150.0,
                         "currency": "USD",
@@ -400,6 +445,8 @@ class TestMetricsView:
                 mock_app.fetcher.get_stock_data.return_value = {
                     "AAPL": {
                         "symbol": "AAPL",
+                        "status": "ok",
+                        "asset_type": "stock",
                         "name": "Apple Inc.",
                         "current_price": 150.0,
                         "currency": "USD",
@@ -448,6 +495,7 @@ class TestMetricsView:
                 mock_app.fetcher.get_stock_data.return_value = {
                     "AAPL": {
                         "symbol": "AAPL",
+                        "status": "ok",
                         "name": "Apple Inc.",
                         "current_price": 150.0,
                         "currency": "USD",

@@ -134,34 +134,6 @@ class LRUCache(Generic[T]):
 
             return len(expired_keys)
 
-    def get_stats(self) -> dict[str, Any]:
-        """キャッシュの統計情報を取得する.
-
-        Returns:
-            統計情報の辞書。memory_usage_ratioは有効（期限切れでない）アイテムの比率を示す
-        """
-        with self._lock:
-            expired_count = sum(1 for key in self._cache if self._is_expired(key))
-            active_items = len(self._cache) - expired_count
-
-            # max_size が 0 の場合の ZeroDivisionError を防ぐ
-            memory_usage_ratio = (
-                active_items / self.max_size if self.max_size > 0 else 0.0
-            )
-            storage_usage_ratio = (
-                len(self._cache) / self.max_size if self.max_size > 0 else 0.0
-            )
-
-            return {
-                "total_items": len(self._cache),
-                "active_items": active_items,
-                "max_size": self.max_size,
-                "ttl_seconds": self.ttl_seconds,
-                "expired_items": expired_count,
-                "memory_usage_ratio": memory_usage_ratio,
-                "storage_usage_ratio": storage_usage_ratio,
-            }
-
     # Dict-like interface for backward compatibility
     def __getitem__(self, key: str) -> T:
         """Dict-like item access."""
