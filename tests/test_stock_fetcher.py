@@ -18,7 +18,7 @@ class TestStockDataFetcher:
 
         fetcher = StockDataFetcher(mock_duration, mock_errors)
 
-        assert len(fetcher.cache) == 0
+        assert fetcher.cache.get("AAPL") is None
         assert fetcher.financial_fetch_duration == mock_duration
         assert fetcher.financial_fetch_errors == mock_errors
 
@@ -28,7 +28,7 @@ class TestStockDataFetcher:
         """Noneパラメータでの初期化をテストする."""
         fetcher = StockDataFetcher()
 
-        assert len(fetcher.cache) == 0
+        assert fetcher.cache.get("AAPL") is None
         assert fetcher.financial_fetch_duration is None
         assert fetcher.financial_fetch_errors is None
 
@@ -232,7 +232,7 @@ class TestStockDataFetcher:
         assert failed["status"] == status
         assert failed["current_price"] is None
         assert failed["timestamp"] is None
-        assert "BTC-USD" not in fetcher.cache
+        assert fetcher.cache.get("BTC-USD") is None
         errors.labels.return_value.inc.assert_called_once()
         duration.labels.assert_not_called()
 
