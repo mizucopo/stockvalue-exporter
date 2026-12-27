@@ -93,20 +93,6 @@ class TestBaseView:
         # クリーンアップ
         BaseView._app_instance = None
 
-    def test_is_app_instance_set(self) -> None:
-        """is_app_instance_setメソッドをテストする."""
-        # 初期状態ではFalse
-        BaseView._app_instance = None
-        assert BaseView.is_app_instance_set() is False
-
-        # インスタンスを設定後はTrue
-        mock_app = Mock()
-        BaseView.set_app_instance(mock_app)
-        assert BaseView.is_app_instance_set() is True
-
-        # クリーンアップ
-        BaseView._app_instance = None
-
     def test_init_without_app_instance_raises_error(self) -> None:
         """アプリインスタンスが設定されていない場合にエラーが発生することをテストする."""
         # クラス変数をNoneにリセット

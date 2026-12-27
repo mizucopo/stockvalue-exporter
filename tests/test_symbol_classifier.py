@@ -37,6 +37,7 @@ class TestSymbolClassifier:
         assert SymbolClassifier.is_index("USDJPY=X") is False
         assert SymbolClassifier.is_index("BRK-B") is False
         assert SymbolClassifier.is_index("5255.T") is False  # 通常の日本株
+        assert SymbolClassifier.is_index("999999.T") is False
         assert SymbolClassifier.is_index("BTC-USD") is False
 
     def test_is_crypto_true(self) -> None:
@@ -55,6 +56,7 @@ class TestSymbolClassifier:
         assert SymbolClassifier.is_crypto("^GSPC") is False
         assert SymbolClassifier.is_crypto("BRK-B") is False
         assert SymbolClassifier.is_crypto("5255.T") is False
+        assert SymbolClassifier.is_crypto("NEW-USD") is False
 
     def test_get_asset_type_stock(self) -> None:
         """株式アセットタイプの取得をテストする."""
@@ -62,6 +64,8 @@ class TestSymbolClassifier:
         assert SymbolClassifier.get_asset_type("GOOGL") == AssetType.STOCK
         assert SymbolClassifier.get_asset_type("BRK-B") == AssetType.STOCK
         assert SymbolClassifier.get_asset_type("5255.T") == AssetType.STOCK
+        assert SymbolClassifier.get_asset_type("NEW-USD") == AssetType.STOCK
+        assert SymbolClassifier.get_asset_type("999999.T") == AssetType.STOCK
 
     def test_get_asset_type_forex(self) -> None:
         """為替アセットタイプの取得をテストする."""
@@ -109,36 +113,6 @@ class TestSymbolClassifier:
 
         # 株式（Unknown - API情報を使用）
         assert SymbolClassifier.get_exchange_for_symbol("AAPL") == "Unknown"
-
-    def test_add_crypto_symbol(self) -> None:
-        """暗号通貨シンボルの動的追加をテストする."""
-        new_crypto = "NEW-USD"
-
-        # 追加前は認識されない
-        assert SymbolClassifier.is_crypto(new_crypto) is False
-        assert SymbolClassifier.get_asset_type(new_crypto) == AssetType.STOCK
-
-        # 追加
-        SymbolClassifier.add_crypto_symbol(new_crypto)
-
-        # 追加後は認識される
-        assert SymbolClassifier.is_crypto(new_crypto) is True
-        assert SymbolClassifier.get_asset_type(new_crypto) == AssetType.CRYPTO
-
-    def test_add_index_symbol(self) -> None:
-        """指数シンボルの動的追加をテストする."""
-        new_index = "999999.T"
-
-        # 追加前は認識されない
-        assert SymbolClassifier.is_index(new_index) is False
-        assert SymbolClassifier.get_asset_type(new_index) == AssetType.STOCK
-
-        # 追加
-        SymbolClassifier.add_index_symbol(new_index)
-
-        # 追加後は認識される
-        assert SymbolClassifier.is_index(new_index) is True
-        assert SymbolClassifier.get_asset_type(new_index) == AssetType.INDEX
 
     def test_performance_crypto_lookup(self) -> None:
         """暗号通貨のセット検索パフォーマンステスト."""

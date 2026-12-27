@@ -138,27 +138,3 @@ class SymbolClassifier:
             return "CRYPTO"
         else:
             return "Unknown"  # 株式の場合はAPI情報を使用
-
-    @classmethod
-    def add_crypto_symbol(cls, symbol: str) -> None:
-        """新しい暗号通貨シンボルを追加する.
-
-        Args:
-            symbol: 追加する暗号通貨シンボル
-
-        Note:
-            実行時にセットを変更するため、慎重に使用すること
-        """
-        cls._KNOWN_CRYPTOCURRENCIES.add(symbol)
-
-    @classmethod
-    def add_index_symbol(cls, symbol: str) -> None:
-        """新しい指数シンボルを追加する.
-
-        Args:
-            symbol: 追加する指数シンボル
-
-        Note:
-            実行時にセットを変更するため、慎重に使用すること
-        """
-        cls._KNOWN_JAPANESE_INDICES.add(symbol)
