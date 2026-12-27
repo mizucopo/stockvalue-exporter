@@ -41,15 +41,6 @@ class BaseView(MethodView):
         """
         cls._app_instance = app_instance
 
-    @classmethod
-    def is_app_instance_set(cls) -> bool:
-        """アプリケーションインスタンスが設定されているかチェックする.
-
-        Returns:
-            アプリケーションインスタンスが設定されている場合True
-        """
-        return cls._app_instance is not None
-
     def __init__(self, app_instance: AppProtocol | None = None) -> None:
         """ベースビューを初期化する.
 

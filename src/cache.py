@@ -2,7 +2,6 @@
 
 import time
 from collections import OrderedDict
-from collections.abc import Iterator
 from threading import RLock
 from typing import Any, Generic, TypeVar
 
@@ -73,20 +72,6 @@ class LRUCache(Generic[T]):
 
                 self._cache[key] = {"value": value, "created_at": current_time}
 
-    def clear(self) -> None:
-        """キャッシュをクリアする."""
-        with self._lock:
-            self._cache.clear()
-
-    def size(self) -> int:
-        """現在のキャッシュサイズを取得する.
-
-        Returns:
-            キャッシュ内のアイテム数
-        """
-        with self._lock:
-            return len(self._cache)
-
     def _is_expired(self, key: str) -> bool:
         """キーが期限切れかチェックする.
 
@@ -119,96 +104,3 @@ class LRUCache(Generic[T]):
         # OrderedDictの最初の項目（最も古い）を削除
         oldest_key = next(iter(self._cache))
         self._remove(oldest_key)
-
-    def cleanup_expired(self) -> int:
-        """期限切れのアイテムをクリーンアップする.
-
-        Returns:
-            削除されたアイテム数
-        """
-        with self._lock:
-            expired_keys = [key for key in self._cache if self._is_expired(key)]
-
-            for key in expired_keys:
-                self._remove(key)
-
-            return len(expired_keys)
-
-    # Dict-like interface for backward compatibility
-    def __getitem__(self, key: str) -> T:
-        """Dict-like item access."""
-        value = self.get(key)
-        if value is None:
-            raise KeyError(key)
-        return value
-
-    def __setitem__(self, key: str, value: T) -> None:
-        """Dict-like item assignment."""
-        self.put(key, value)
-
-    def __delitem__(self, key: str) -> None:
-        """Dict-like item deletion."""
-        with self._lock:
-            if key not in self._cache:
-                raise KeyError(key)
-            self._remove(key)
-
-    def __contains__(self, key: str) -> bool:
-        """Dict-like membership test."""
-        with self._lock:
-            return key in self._cache and not self._is_expired(key)
-
-    def __len__(self) -> int:
-        """Dict-like length.
-
-        Returns:
-            Number of non-expired items in cache
-
-        Note:
-            This method returns only non-expired items for consistency
-            with other dict-like operations like __contains__.
-        """
-        with self._lock:
-            return sum(1 for key in self._cache if not self._is_expired(key))
-
-    def __iter__(self) -> Iterator[str]:
-        """Dict-like iteration over keys.
-
-        Returns:
-            Iterator over a snapshot of non-expired keys
-
-        Note:
-            This method returns only non-expired keys for consistency
-            with other dict-like operations like __contains__ and __len__.
-        """
-        return self.keys()
-
-    def keys(self) -> Iterator[str]:
-        """Dict-like keys method.
-
-        Returns:
-            Iterator over a snapshot of non-expired keys
-
-        Note:
-            This method returns only non-expired keys for consistency
-            with other dict-like operations like __contains__ and __len__.
-        """
-        with self._lock:
-            return iter([key for key in self._cache if not self._is_expired(key)])
-
-    def __eq__(self, other: object) -> bool:
-        """Dict-like equality comparison.
-
-        Note:
-            Only compares non-expired items for consistency
-            with other dict-like operations.
-        """
-        if isinstance(other, dict):
-            with self._lock:
-                cache_dict = {
-                    key: self._cache[key]["value"]
-                    for key in self._cache
-                    if not self._is_expired(key)
-                }
-                return cache_dict == other
-        return False

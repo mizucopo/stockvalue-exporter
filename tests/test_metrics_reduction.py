@@ -21,12 +21,11 @@ class TestMetricsReduction:
 
         assert factory.registry is isolated_registry
 
-        all_metrics = factory.get_all_metrics()
-        assert len(all_metrics) == 10
+        assert len(factory.metrics) == 10
 
         # デバッグ系メトリクスの存在確認
-        assert "financial_fetch_duration" in all_metrics
-        assert "financial_fetch_errors" in all_metrics
+        assert factory.get_metric("financial_fetch_duration") is not None
+        assert factory.get_metric("financial_fetch_errors") is not None
 
     @pytest.mark.parametrize(
         ("enable_debug_metrics", "expected_count"),
@@ -46,7 +45,6 @@ class TestMetricsReduction:
         factory = MetricsFactory.create_default(
             registry=isolated_registry, app_config=mock_config
         )
-        all_metrics = factory.get_all_metrics()
 
         expected_metrics = {
             "financial_fetch_status",
@@ -63,8 +61,8 @@ class TestMetricsReduction:
                 {"financial_fetch_duration", "financial_fetch_errors"}
             )
 
-        assert set(all_metrics) == expected_metrics
-        assert len(all_metrics) == expected_count
+        assert set(factory.metrics) == expected_metrics
+        assert len(factory.metrics) == expected_count
 
     def test_production_config_defaults(self) -> None:
         """本番環境設定のデフォルト値をテストする."""

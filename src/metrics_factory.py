@@ -181,14 +181,6 @@ class MetricsFactory:
         """
         return self.metrics.get(key)
 
-    def get_all_metrics(self) -> dict[str, Gauge | Counter | Histogram]:
-        """すべてのメトリクスを取得する.
-
-        Returns:
-            すべてのメトリクスの辞書
-        """
-        return self.metrics
-
     def clear_symbol_gauges(self, symbols: Set[str]) -> None:
         """対象銘柄の古い系列だけを、前回の銘柄名や取引所にかかわらず削除する."""
         for config in self.config.get("gauges", []):

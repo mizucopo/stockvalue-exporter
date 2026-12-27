@@ -21,12 +21,12 @@ def _check_startup(debug_enabled: bool) -> None:
     from src.config import config
 
     assert config.ENABLE_DEBUG_METRICS is debug_enabled
-    metrics = main.metrics_factory.get_all_metrics()
-    assert len(metrics) == (10 if debug_enabled else 8)
-    assert main.app.fetcher.financial_fetch_duration is metrics.get(
+    factory = main.metrics_factory
+    assert len(factory.metrics) == (10 if debug_enabled else 8)
+    assert main.app.fetcher.financial_fetch_duration is factory.get_metric(
         "financial_fetch_duration"
     )
-    assert main.app.fetcher.financial_fetch_errors is metrics.get(
+    assert main.app.fetcher.financial_fetch_errors is factory.get_metric(
         "financial_fetch_errors"
     )
 

@@ -21,22 +21,6 @@ from src.stock_fetcher import StockDataFetcher
 INFO = {"currentPrice": 110.0, "previousClose": 100.0}
 
 
-def test_cache_iterators_survive_concurrent_mutation() -> None:
-    """A caller can iterate a snapshot after eviction, clear or another read."""
-    cache: LRUCache[int] = LRUCache(max_size=2)
-    cache.put("AAPL", 1)
-    cache.put("MSFT", 2)
-    keys = cache.keys()
-    items = iter(cache)
-    with ThreadPoolExecutor(max_workers=1) as pool:
-        pool.submit(cache.get, "AAPL").result(timeout=2)
-        pool.submit(cache.put, "TSLA", 3).result(timeout=2)
-        pool.submit(cache.clear).result(timeout=2)
-    assert list(keys) == ["AAPL", "MSFT"]
-    assert list(items) == ["AAPL", "MSFT"]
-    assert cache == {}
-
-
 def test_cache_read_is_atomic_with_eviction(monkeypatch: pytest.MonkeyPatch) -> None:
     """Eviction cannot remove the value between its TTL check and return."""
     cache: LRUCache[int] = LRUCache(max_size=1)
@@ -49,7 +33,7 @@ def test_cache_read_is_atomic_with_eviction(monkeypatch: pytest.MonkeyPatch) -> 
     def paused_check(key: str) -> bool:
         checking.set()
         assert writer_started.wait(2)
-        writer_finished.wait(0.1)
+        assert not writer_finished.wait(0.1)
         return is_expired(key)
 
     def evict() -> None:
@@ -58,13 +42,14 @@ def test_cache_read_is_atomic_with_eviction(monkeypatch: pytest.MonkeyPatch) -> 
         cache.put("MSFT", 2)
         writer_finished.set()
 
-    monkeypatch.setattr(cache, "_is_expired", paused_check)
-    with ThreadPoolExecutor(max_workers=2) as pool:
+    with monkeypatch.context() as scope, ThreadPoolExecutor(max_workers=2) as pool:
+        scope.setattr(cache, "_is_expired", paused_check)
         read = pool.submit(cache.get, "AAPL")
         write = pool.submit(evict)
         assert read.result(timeout=2) == 1
         write.result(timeout=2)
-    assert cache.size() == 1
+    assert cache.get("AAPL") is None
+    assert cache.get("MSFT") == 2
 
 
 def test_concurrent_misses_fetch_once_and_keep_warm_reads_available(
@@ -157,7 +142,7 @@ def test_upstream_serialization_and_lock_release_after_error(
         assert failed["current_price"] is None
         assert second.result(timeout=2)["MSFT"]["current_price"] == 110.0
     assert maximum_active == 1
-    assert "FAIL" not in first_fetcher.cache
+    assert first_fetcher.cache.get("FAIL") is None
 
 
 @pytest.fixture
