@@ -75,21 +75,8 @@ curl "http://localhost:9100/metrics?symbols=AAPL&symbols=MSFT"
 - 出来高は株式・指数・暗号資産、時価総額は株式・暗号資産が対象です。
 - JSON の最上位の `timestamp` は応答の生成時刻です。銘柄ごとの `timestamp` は現在価格を取得した時刻（Unix 秒）です。キャッシュから返す場合も取得時刻を維持します。
 
-### 既存の利用者向けの移行手順
-
-従来は取得失敗や欠測でも 0 や応答時点の時刻を返すことがありました。
-JSON の読み取り側では、数値と銘柄別の更新時刻に `null` を許可し、`status` が `ok` の銘柄だけを集計してください。
-任意項目は個別に `null` を確認すると、実際の 0 を集計に含められます。
-
-Prometheus の `up` はスクレイプの成否を示します。銘柄ごとの失敗を検知するには、価格と 0 の比較を次の PromQL に置き換えてください。
-
-```promql
-financial_fetch_status{status!="ok"} == 1
-```
-
-`financial_fetch_status` は production でも有効です。銘柄ごとに現在の状態の系列だけを値 1 で公開します。
-`AUTO_CLEAR_METRICS=false` でも、今回指定した銘柄の古い状態・価格・更新時刻などは残りません。
-指定しなかった銘柄は以前の結果を保持するので、最新の取得状態を監視する銘柄は毎回指定してください。
+JSON を集計するときは、`status` が `ok` の銘柄だけを対象にしてください。
+任意項目は項目ごとに `null` を除外し、実際の 0 は集計に含めます。
 
 ## Prometheus の設定例
 
@@ -120,6 +107,23 @@ scrape_configs:
 | `financial_fetch_duration_seconds` | データ取得時間（デバッグ用） |
 
 メトリクスには、対象に応じて `symbol`、`name`、`currency`、`exchange`、`asset_type` などのラベルが付与されます。
+
+### 銘柄ごとの取得失敗を監視する
+
+Prometheus の `up` はスクレイプの成否を示します。`up` が 1 でも、個々の銘柄の取得に失敗することがあります。
+取得に失敗した銘柄は、次の PromQL で検出できます。
+
+```promql
+financial_fetch_status{status!="ok"} == 1
+```
+
+`financial_fetch_status` は `ENVIRONMENT=production` でも有効です。銘柄ごとに現在の状態の系列だけを値 1 で公開します。
+
+`AUTO_CLEAR_METRICS=false` の場合、今回指定した銘柄の古い状態・価格・更新時刻は消えますが、指定しなかった銘柄は以前の結果を保持します。
+`clear=true` または `force_clear=true` を指定すると、全銘柄のメトリクスを消去してから更新します。
+最新の取得状態を監視する銘柄は毎回指定してください。
+
+旧版から更新する場合は、[JSON と監視ルールの移行ガイド](docs/migration-3.0.md)を参照してください。
 
 ## 設定
 
