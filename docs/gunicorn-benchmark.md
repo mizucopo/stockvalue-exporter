@@ -1,4 +1,8 @@
-# Gunicorn構成の比較と選定（Issue #73）
+# Gunicorn の運用と構成の比較
+
+Docker イメージの既定値と、構成を変更するときに確認する測定結果をまとめます。
+
+- [オフラインでの測定方法と出力の読み方](../benchmarks/gunicorn/README.md)
 
 ## Docker での運用
 
@@ -179,7 +183,6 @@ JSONには各PIDのRSS、cache lookupとfetch、要求ごとの応答時間、�
 worker再起動とtimeout log数を保存する。
 現在のハーネスはcold 9 / 12銘柄の `result.scrape_memory` に専用samplerの結果も
 保存する。補足実験は同じコマンドを別output先と `--repeats 1` で実行した。
-詳細は [ハーネスの説明](../benchmarks/gunicorn/README.md) を参照。
 
 ## 回帰検証と実環境の区別
 

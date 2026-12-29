@@ -1,10 +1,10 @@
-_commit: 28ebc86
+_commit: e20bdb9
 _src_path: git@github.com:mizucopo/repo-template.git
+accept_contributions: false
 author_email: mizu.copo@gmail.com
 author_name: みず
 docker_registry: mizucopo
 docker_version_scheme: semver
-linux_runner_trial: disabled
 project_description: A Prometheus custom exporter for real-time stock price monitoring
     and metrics collection
 project_name: stockvalue-exporter
