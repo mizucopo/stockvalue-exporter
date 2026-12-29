@@ -10,9 +10,16 @@ StockValue Exporter は、Yahoo Finance から株式、指数、暗号資産、�
 - API へのアクセスを抑えるインメモリキャッシュ
 - Docker イメージによる実行
 
+## ドキュメント
+
+- [Docker での運用と性能の測定](docs/gunicorn-benchmark.md) — Gunicorn の設定、キャッシュ、同時リクエスト、タイムアウト
+- [3.0 への移行](docs/migration-3.0.md) — 欠測値を扱う JSON の集計方法と監視ルールの変更
+- [開発・検査・リリース](docs/development.md) — ローカルでの起動、テスト、イメージのビルドと公開
+- [MIT License](LICENSE) — 利用・再配布の条件
+
 ## クイックスタート
 
-Docker で StockValue Exporter を起動します。
+Docker で Linux コンテナを実行できる環境が必要です。公開イメージは `linux/amd64` と `linux/arm64` に対応しています。次のコマンドで起動し、ホストの 9100 番ポートからアクセスします。
 
 ```bash
 docker run --rm -p 9100:9100 mizucopo/stockvalue-exporter:latest
@@ -32,7 +39,7 @@ curl "http://localhost:9100/metrics?symbols=AAPL,^N225,BTC-USD"
 curl "http://localhost:9100/api/stocks?symbols=AAPL,^N225,BTC-USD"
 ```
 
-Gunicorn の設定例や、キャッシュ、同時リクエスト、タイムアウトに関する注意点は、[Docker での運用と測定結果](docs/gunicorn-benchmark.md#docker-での運用)を参照してください。
+キャッシュはメモリ上にあり、worker の再起動で失われます。Gunicorn の設定例と運用上の注意点は「Docker での運用と性能の測定」を参照してください。
 
 ## API
 
@@ -123,7 +130,7 @@ financial_fetch_status{status!="ok"} == 1
 `clear=true` または `force_clear=true` を指定すると、全銘柄のメトリクスを消去してから更新します。
 最新の取得状態を監視する銘柄は毎回指定してください。
 
-旧版から更新する場合は、[JSON と監視ルールの移行ガイド](docs/migration-3.0.md)を参照してください。
+2.x から更新する場合は、「3.0 への移行」に沿って JSON の集計方法と監視ルールを見直してください。
 
 ## 設定
 
@@ -153,60 +160,3 @@ docker run --rm -p 9100:9100 \
   -e CACHE_TTL_SECONDS=300 \
   mizucopo/stockvalue-exporter:latest
 ```
-
-## 開発
-
-### 必要なもの
-
-- Python 3.15 系（`.python-version` で指定）
-- [uv](https://docs.astral.sh/uv/)
-- Docker および Docker Compose（イメージをビルドする場合）
-
-依存関係をインストールします。
-
-```bash
-uv sync --locked
-uv run --frozen python --version
-```
-
-開発サーバーを起動します。
-
-```bash
-uv run python -m src.main
-```
-
-テストと静的解析を実行します。
-
-```bash
-uv run --frozen task check
-```
-
-Docker ではベースイメージの Python を使い、uv による Python の追加ダウンロードを無効にしています。開発用イメージは本番用イメージを継承するため、リポジトリのルートで次の順にビルドします。
-
-```bash
-docker compose build prod
-docker compose build dev
-```
-
-PR では公開対象と同じ `linux/amd64` と `linux/arm64` の両方でイメージをビルドし、`/app/.venv` の Python が `.python-version` と一致すること、実行権限、`/health` の応答を確認します。
-
-## リリース
-
-Pull Request は squash merge します。`main` への push で `.github/workflows/docker-release.yml` が起動し、最新のマージ済み PR の `release:patch`・`release:minor`・`release:major` ラベルに応じて自動採番します。分類ラベルがない PR では公開をスキップします。
-
-リリースでは、`pyproject.toml` を更新した採番コミットと同じソースから次を実行します。
-
-- `linux/amd64` と `linux/arm64` のDockerイメージをDocker Hubへ公開
-- `latest` とバージョン番号のDocker image tagを作成
-- バージョン番号をそのまま Git タグに使用（例 `2.1.35`）
-- GitHub Releaseを作成
-
-既存の `v2.1.34` 以前の Git タグはそのまま残ります。新しいタグを参照する自動処理では、先頭の `v` を外してください。Docker イメージのタグ形式は変わりません。
-
-Docker Hub へのログインには、対象イメージの照会と公開ができるトークンを GitHub Actions のシークレット `DOCKERHUB_TOKEN` に登録してください。
-
-分類基準は [CONTRIBUTING.md](CONTRIBUTING.md#リリース分類)、設定と復旧手順は [docs/release.md](docs/release.md) を参照してください。
-
-## ライセンス
-
-このプロジェクトは [MIT License](LICENSE) の下で公開されています。
