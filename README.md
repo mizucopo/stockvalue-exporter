@@ -13,7 +13,7 @@ StockValue Exporter は、Yahoo Finance から株式、指数、暗号資産、�
 ## ドキュメント
 
 - [Docker での運用と性能の測定](docs/gunicorn-benchmark.md) — Gunicorn の設定、キャッシュ、同時リクエスト、タイムアウト
-- [3.0 への移行](docs/migration-3.0.md) — 欠測値を扱う JSON の集計方法と監視ルールの変更
+- [旧版からの移行](docs/migration.md) — 廃止された環境変数と 3.0 での欠測値の扱い
 - [開発・検査・リリース](docs/development.md) — ローカルでの起動、テスト、イメージのビルドと公開
 - [MIT License](LICENSE) — 利用・再配布の条件
 
@@ -130,7 +130,7 @@ financial_fetch_status{status!="ok"} == 1
 `clear=true` または `force_clear=true` を指定すると、全銘柄のメトリクスを消去してから更新します。
 最新の取得状態を監視する銘柄は毎回指定してください。
 
-2.x から更新する場合は、「3.0 への移行」に沿って JSON の集計方法と監視ルールを見直してください。
+2.x から更新する場合は、「旧版からの移行」に沿って JSON の集計方法と監視ルールを見直してください。
 
 ## 設定
 
@@ -146,11 +146,6 @@ financial_fetch_status{status!="ok"} == 1
 | `LOG_LEVEL` | `INFO` | ログレベル |
 | `ENVIRONMENT` | `development` | 実行環境。`production` ではデバッグ用メトリクスが既定で無効になります。 |
 | `ENABLE_DEBUG_METRICS` | 実行環境による | 取得時間と取得エラーのメトリクスを有効にするかどうか |
-
-旧環境変数 `REQUEST_TIMEOUT_SECONDS`、`MAX_RETRIES`、`METRICS_TTL_SECONDS` は無視されるため、設定から削除できます。
-外部の Python コードで同名の `Config` 属性を直接参照している場合は、その参照も削除してください。
-株価キャッシュの有効期間は引き続き `CACHE_TTL_SECONDS` で設定します。
-取得のtimeout・retryを制御する代替設定はなく、yfinanceによる取得動作は従来どおりです。
 
 環境変数は `docker run` の `-e` オプションで指定できます。
 
