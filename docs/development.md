@@ -16,6 +16,7 @@
 - [Docker のビルド入力とイメージ検証](docker-build-context.md)
 - [PR の作成方針とリリース分類](../CONTRIBUTING.md)
   - [コミットする差分の確認](agents/commits.md)
+  - [PR 本文のひな形](../.github/pull_request_template.md)
   - [既存コミットからの PR 作成](agents/create-pr.md)
   - [必須 CI と Codex レビューの確認](agents/codex-review.md)
 - [バージョンの採番・公開と失敗時の復旧](release.md)
